@@ -10,6 +10,12 @@
 # a wider one: a rule set nobody has triaged is how the 65-finding wall was
 # built in the first place. Widen it when someone is going to read the result.
 
+# Pinned explicitly because ruff's built-in default has widened since this file
+# was written (ruff 0.17 enables ~875 more findings here under "default"). CI
+# also pins the ruff version, so a new release cannot silently change the gate.
+[lint]
+select = ["E4", "E7", "E9", "F"]
+
 [lint.per-file-ignores]
 # F811 (redefined-while-unused) in this file is pytest's fixture protocol, not
 # a redefinition. The module imports shared fixtures by name from
