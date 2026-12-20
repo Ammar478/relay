@@ -1,0 +1,14 @@
+{
+  "name": "relay",
+  "version": "0.1.0",
+  "description": "Run a long-horizon build as a supervised relay: contract before code, fresh runner per leg, adversarial judges at every stage, and a live dashboard.",
+  "author": {
+    "name": "Ammar478",
+    "url": "https://github.com/Ammar478"
+  },
+  "homepage": "https://github.com/Ammar478/relay",
+  "repository": "https://github.com/Ammar478/relay",
+  "license": "MIT",
+  "keywords": ["orchestration", "long-horizon", "multi-agent", "acceptance-tests", "dashboard"],
+  "skills": ["./", "./skills/relay-control"]
+}

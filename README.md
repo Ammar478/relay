@@ -44,20 +44,58 @@ at the moment they are written.
 
 ## Install
 
-Clone wherever your harness loads skills from:
+Pick the line for the tool you use.
+
+**Claude Code** (recommended). Relay is a plugin, so one command installs it,
+together with the `/relay-control` dashboard skill, and `/plugin` keeps it
+updated:
+
+```
+/plugin install relay --marketplace Ammar478/relay
+```
+
+Or in two steps, from a session or with `claude plugin` in your shell:
+
+```
+/plugin marketplace add Ammar478/relay
+/plugin install relay@relay
+```
+
+The skills are then `/relay:relay` and `/relay:relay-control`.
+
+**Codex, Cursor, Factory and other agents.** The [`skills`](https://github.com/vercel-labs/skills)
+CLI copies Relay into each agent's own skills folder. Add `-g` to install it for
+every project instead of this one:
+
+```bash
+npx skills add Ammar478/relay
+```
+
+**claude.ai.** Download `relay.zip` from the
+[latest release](https://github.com/Ammar478/relay/releases/latest), then upload
+it under **Customize > Skills**. The live terminal dashboard needs a local
+terminal, so it does not run there.
+
+**Manual clone.** Clone wherever your harness loads skills from:
 
 ```bash
 # Factory
 git clone https://github.com/Ammar478/relay ~/.factory/skills/relay
-# Claude Code
+# Claude Code (loads as a plugin, because the repo carries .claude-plugin/)
 git clone https://github.com/Ammar478/relay ~/.claude/skills/relay
+# Codex
+git clone https://github.com/Ammar478/relay ~/.agents/skills/relay
 ```
 
-On Codex CLI or Cursor there is no skill loader: keep the clone anywhere and
-point the agent at `SKILL.md` in your prompt or rules file. Run the capability
-pre-flight (`references/harness.md`) in your first session — it establishes what
-this harness calls a subagent, whether it can run legs in parallel, and which
-conventions file it reads.
+On any harness, run the capability pre-flight (`references/harness.md`) in your
+first session. It establishes what this harness calls a subagent, whether it can
+run legs in parallel, and which conventions file it reads.
+
+### Releasing
+
+Bump `version` in `.claude-plugin/plugin.json`, then push a matching tag
+(`git tag v0.2.0 && git push origin v0.2.0`). The release workflow checks that
+the two match, builds `relay.zip` and attaches it to the GitHub release.
 
 ## Use
 
@@ -202,6 +240,8 @@ scripts/relay_log.py        the typed event log: append, tail
 scripts/relay_services.py   bring the declared stack up and wait on real healthchecks
 scripts/relay_control/      the terminal dashboard itself
 skills/relay-control/       the /relay-control skill
+.claude-plugin/             Claude Code plugin and marketplace manifests
+.github/workflows/release.yml  builds relay.zip for claude.ai on each version tag
 ```
 
 ## Origin

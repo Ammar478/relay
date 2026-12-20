@@ -1,0 +1,57 @@
+# Builds relay.zip, the upload for claude.ai (Customize > Skills), and attaches
+# it to a GitHub release. Runs when a version tag such as v0.1.0 is pushed.
+# The tag must match "version" in .claude-plugin/plugin.json, so the Claude Code
+# plugin and the zip always describe the same release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the tag matches the plugin version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('.claude-plugin/plugin.json'))['version'])")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match plugin.json version $version" >&2
+            exit 1
+          fi
+
+      - name: Build relay.zip
+        run: |
+          set -eu
+          stage=$(mktemp -d)
+          mkdir "$stage/relay"
+          # The skill and what it runs. Tests, docs, benchmarks and the
+          # nested relay-control skill (it needs a local terminal) stay out.
+          cp -R SKILL.md LICENSE README.md relay-control references templates scripts assets "$stage/relay/"
+          mkdir -p "$stage/relay/.factory"
+          cp -R .factory/droids "$stage/relay/.factory/"
+          find "$stage/relay" -name '__pycache__' -type d -prune -exec rm -rf {} +
+          find "$stage/relay" -name '*.pyc' -delete -o -name '.DS_Store' -delete
+          (cd "$stage" && zip -qr "$GITHUB_WORKSPACE/relay.zip" relay)
+          unzip -l "$GITHUB_WORKSPACE/relay.zip" | tail -1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay-zip
+          path: relay.zip
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" relay.zip --clobber
