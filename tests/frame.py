@@ -2805,6 +2805,12 @@ _FIONREAD = getattr(termios, "FIONREAD", None)
 # program's answer it can swallow before the response wait gets a chance at it.
 _DELIVERY_POLL = 0.002
 
+# How long an empty input queue straight after a write is still taken to mean
+# "not there yet" rather than "already read". Linux hands written bytes to the
+# slave side asynchronously; the transfer takes microseconds on an idle machine
+# and this leaves room for a loaded one.
+_DELIVERY_GRACE = 0.05
+
 
 class TerminalSession:
     """A program running under a pty of a fixed size, with a screen attached.
@@ -3184,10 +3190,24 @@ class TerminalSession:
         guessing at causality.
         """
         timeout = self.timeout if timeout is None else timeout
-        deadline = time.monotonic() + timeout
+        start = time.monotonic()
+        deadline = start + timeout
+        # An empty queue straight after the write is not delivery on Linux:
+        # the pty moves written bytes to the slave's input queue from a
+        # kernel work item, so `FIONREAD` reads 0 for a moment before it reads
+        # the keys. Until the keys have been seen queued, an empty queue only
+        # counts once `_DELIVERY_GRACE` has passed - long enough for the
+        # transfer, short enough that a program which read them at once costs
+        # one grace per keystroke.
+        grace = min(start + _DELIVERY_GRACE, deadline)
+        seen = False
         while True:
             pending = self._input_pending()
-            if not pending:
+            if pending is None:
+                return
+            if pending:
+                seen = True
+            elif seen or time.monotonic() >= grace:
                 return
             if not self.is_running:
                 return

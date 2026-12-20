@@ -678,6 +678,19 @@ def handoff_data(path):
     return data, None
 
 
+def relay_file_bytes(path):
+    """(bytes, why) for one relay file, through the same guard `build()` uses.
+
+    `(None, None)` when nothing is at the path; `(None, why)` when something
+    is there that a relay file may not be - a FIFO, a directory, a file past
+    `MAX_RELAY_FILE_BYTES`. Public so a command that validates a relay file
+    reads it here rather than keeping a second reader of its own
+    (ACC-DATA-001).
+    """
+    raw, _mtime, why = _read_relay_file(path)
+    return raw, why
+
+
 CONTRACT_ID_RE = re.compile(r"^#{2,4}\s+(ACC-[A-Z0-9]+-\d+)\b", re.M)
 
 

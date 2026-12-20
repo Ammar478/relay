@@ -154,8 +154,17 @@ def body(frame):
     Row 0 carries the relay's elapsed time and row 1 the progress bar, neither
     of which this leg is about; comparing them would make a "nothing changed"
     assertion flake on a clock rather than fail on a defect.
+
+    The same goes for the relative ages in the body ("53m ago"): they are
+    measured against the wall clock, so two frames a second apart straddle a
+    minute boundary now and then. Each age is masked, with the padding in
+    front of it, so "9m ago" turning into "10m ago" is not a changed screen.
     """
-    return frame.lines[2:]
+    return [RELATIVE_AGE.sub(" <age> ago", line) for line in frame.lines[2:]]
+
+
+#: A relative age as the views draw one, with whatever padding aligns it.
+RELATIVE_AGE = re.compile(r"\s*\b\d+[smhd] ago\b")
 
 
 def keybar(frame):

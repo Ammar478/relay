@@ -11,6 +11,7 @@ a copy in `tmp_path` with the recorded mtimes stamped back on (see `relay()`).
 """
 
 import ast
+import io
 import json
 import os
 import re
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import threading
 import time
+import tokenize
 from pathlib import Path
 
 import pytest
@@ -143,6 +145,38 @@ RELAY_READS = re.compile(
     r"json\.load\(|\.read_text\(|\.read_bytes\(|\bopen\(|\.glob\(|scandir\(")
 
 
+def _code_lines(text):
+    """`text`'s lines with comments and docstrings blanked out.
+
+    The sweep is about what a module DOES. A docstring that says "the coach
+    writes `.relay/dashboard.json`" names a relay file without opening one,
+    and counting it made `relay_log.py` - which reads only its own
+    `progress.jsonl` - an offender for a sentence of history. Line numbers are
+    kept, so evidence still points at the line it came from. A file that does
+    not parse is swept whole: an unreadable module is no reason to look away.
+    """
+    lines = text.splitlines()
+    try:
+        tree = ast.parse(text)
+        tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    except (SyntaxError, tokenize.TokenError, ValueError):
+        return lines
+    for token in tokens:
+        if token.type == tokenize.COMMENT:
+            row, col = token.start
+            lines[row - 1] = lines[row - 1][:col]
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef,
+                                 ast.AsyncFunctionDef)):
+            continue
+        first = node.body[0] if node.body else None
+        if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                and isinstance(first.value.value, str)):
+            for row in range(first.lineno, first.end_lineno + 1):
+                lines[row - 1] = ""
+    return lines
+
+
 def sweep_for_relay_readers(root):
     """({file: text} inspected, {file: evidence} offending) under `root`.
 
@@ -165,7 +199,7 @@ def sweep_for_relay_readers(root):
             continue
         text = path.read_text(errors="replace")
         swept[rel] = text
-        lines = text.splitlines()
+        lines = _code_lines(text)
         named = [line.strip() for line in lines if RELAY_FILE_NAMES.search(line)]
         reads = [line.strip() for line in lines if RELAY_READS.search(line)]
         if named and reads:
@@ -221,6 +255,23 @@ def test_the_only_reader_sweep_can_see_a_new_reader(shape, body):
         assert rel in offenders, (shape, sorted(offenders))
     finally:
         canary.unlink()
+
+
+def test_the_only_reader_sweep_reads_code_not_prose():
+    """A relay file named in a docstring or a comment is not a read of it.
+
+    The mirror of the canaries above: the same read, with the relay file's
+    name only in prose, is not an offender - and with the name in code beside
+    the prose, still is.
+    """
+    prose = ('"""Once the coach hand-wrote `.relay/dashboard.json`."""\n'
+             "# legs.json is relay_model's to read\n"
+             "def tail(path):\n"
+             "    return (path / 'progress.jsonl').read_text()\n")
+    lines = _code_lines(prose)
+    assert not [line for line in lines if RELAY_FILE_NAMES.search(line)], lines
+    code = prose + "def legs(relay):\n    return (relay / 'legs.json').read_text()\n"
+    assert [line for line in _code_lines(code) if RELAY_FILE_NAMES.search(line)]
 
 
 # --------------------------------------------------------------------------
@@ -1766,7 +1817,8 @@ def test_build_never_writes_to_the_relay_directory(relay):
 #: The test modules this sweep owns. `tests/frame*.py` is deliberately absent:
 #: it belongs to another check and a sweep that fails on somebody else's file
 #: is a sweep that gets deleted.
-SWEPT_TEST_MODULES = ("test_relay_model.py", "test_progress_log.py")
+SWEPT_TEST_MODULES = ("test_relay_model.py", "test_progress_log.py",
+                      "test_frame.py")
 
 
 def _duplicate_top_level_names(source):
@@ -1852,6 +1904,12 @@ ALLOWED_SKIP_REASONS = {
         "the same platform fact, worded as the NOT_ROOT marker's reason",
     "no descriptor table to read on this platform":
         "neither /dev/fd nor /proc/self/fd exists, so there is nothing to count",
+    "needs output to reach the master before the program's next read; "
+    "Linux ptys transfer asynchronously, so the order is a race there":
+        "a Linux pty moves bytes to the other side from a kernel work item, so "
+        "no ioctl on either side can say output written before a read has "
+        "landed; the ordering those two frame tests assert is a fact only "
+        "where the pty transfers synchronously (macOS)",
 }
 
 
@@ -3875,6 +3933,9 @@ def test_an_attention_item_of_the_wrong_shape_never_raises(tmp_path, bad):
 PINNED_STATE_TUPLES = {
     "LEG_STATES": ("completed", "running", "pending", "cancelled"),
     "CHECK_STATES": ("passed", "failed", "blocked", "pending"),
+    "NON_WRITING_KINDS": ("judge", "review", "read"),
+    "LEG_KINDS": ("impl", "fix", "judge", "review", "read"),
+    "_RUN_WHOLE": ("initialLegCount", "handoffsDisposed"),
 }
 
 #: Sort ranks. A check pane leads with what is wrong; an attention band leads
@@ -3932,6 +3993,18 @@ PINNED_BATON_STATUS = {"success": "completed", "ok": "completed",
                        "partial": "partial", "failed": "failed",
                        "failure": "failed"}
 
+#: A JSON handoff's status vocabulary: a baton's, plus `blocked` read as a
+#: failure rather than as an unknown word.
+PINNED_HANDOFF_STATUS = dict(PINNED_BATON_STATUS, blocked="failed")
+
+#: The run states `state.json` may declare, and every spelling of each.
+PINNED_RUN_STATE_ALIASES = {
+    "running": {"running", "active", "in_progress", "in-progress", "executing"},
+    "paused": {"paused", "pause", "held", "suspended", "on_hold"},
+    "blocked": {"blocked", "stalled", "halted", "stuck", "waiting"},
+    "complete": {"complete", "completed", "done", "finished", "shipped"},
+}
+
 #: The labels an attention item may carry that mean a human is being asked for
 #: something (ACC-ATTN-001's vocabulary).
 PINNED_BAD_LABELS = {"NEEDS YOUR CALL", "STALLED", "BLOCKED", "STOP",
@@ -3980,6 +4053,7 @@ PINNED_SHAPE_WORDS = ["a directory", "a FIFO", "a socket",
 #: work (ACC-DATA-009), and the two other patterns the module compiles.
 PINNED_PATTERNS = {
     "_SHA": r"(?<![0-9a-f])([0-9a-f]{7,40})(?![0-9a-f])",
+    "_HEX40": r"^[0-9a-f]{7,40}$",
     "COMMIT_CLAIM_RES": [
         r"(?:^|(?<=[.;])\s|(?<=,)\s)\W*(?:\*\*)?(?:merge\s+|final\s+)?"
         r"commit(?:\*\*)?\s*:?\s*(?:\*\*)?\s*`?"
@@ -4031,6 +4105,7 @@ def test_the_status_vocabulary_is_what_this_file_says_it_is():
 def test_the_check_and_phase_vocabularies_are_what_this_file_says_they_are():
     assert relay_model.CHECK_ALIASES == PINNED_CHECK_ALIASES
     assert relay_model.PHASE_ALIASES == PINNED_PHASE_ALIASES
+    assert relay_model.RUN_STATE_ALIASES == PINNED_RUN_STATE_ALIASES
     for canon, aliases in PINNED_CHECK_ALIASES.items():
         for alias in aliases:
             assert relay_model.normalise_check(alias) == canon, alias
@@ -4041,6 +4116,7 @@ def test_the_check_and_phase_vocabularies_are_what_this_file_says_they_are():
 
 def test_the_baton_vocabularies_are_what_this_file_says_they_are():
     assert relay_model.BATON_STATUS == PINNED_BATON_STATUS
+    assert relay_model.HANDOFF_STATUS == PINNED_HANDOFF_STATUS
     assert relay_model.BATON_LOG == PINNED_BATON_LOG
     assert relay_model.BAD_LABELS == PINNED_BAD_LABELS
 
@@ -4089,6 +4165,7 @@ def test_the_repository_diagnoses_are_what_this_file_says_they_are():
 def test_the_path_shapes_and_the_patterns_are_what_this_file_says_they_are():
     assert [word for _, word in relay_model._SHAPES] == PINNED_SHAPE_WORDS
     assert relay_model._SHA == PINNED_PATTERNS["_SHA"]
+    assert relay_model._HEX40.pattern == PINNED_PATTERNS["_HEX40"]
     assert [p.pattern for p in relay_model.COMMIT_CLAIM_RES] == \
         PINNED_PATTERNS["COMMIT_CLAIM_RES"]
     assert relay_model.STATUS_RE.pattern == PINNED_PATTERNS["STATUS_RE"]
@@ -4118,11 +4195,14 @@ UNPINNED_MODULE_NAMES = {
     "LABEL_RE": "pinned as its pattern in `PINNED_PATTERNS`",
     "CONTRACT_ID_RE": "pinned as its pattern in `PINNED_PATTERNS`",
     "_SHA": "pinned as its pattern in `PINNED_PATTERNS`",
+    "_HEX40": "pinned as its pattern in `PINNED_PATTERNS`",
     "PLACEHOLDERS": "pinned in `PINNED_PLACEHOLDERS`",
     "STATUS_ALIASES": "pinned in `PINNED_STATUS_ALIASES`",
     "CHECK_ALIASES": "pinned in `PINNED_CHECK_ALIASES`",
     "PHASE_ALIASES": "pinned in `PINNED_PHASE_ALIASES`",
     "BATON_STATUS": "pinned in `PINNED_BATON_STATUS`",
+    "HANDOFF_STATUS": "pinned in `PINNED_HANDOFF_STATUS`",
+    "RUN_STATE_ALIASES": "pinned in `PINNED_RUN_STATE_ALIASES`",
     "BATON_LOG": "pinned in `PINNED_BATON_LOG`",
     "BAD_LABELS": "pinned in `PINNED_BAD_LABELS`",
     "__all__": "pinned in `PINNED_ALL`",

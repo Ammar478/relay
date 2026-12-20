@@ -11,8 +11,8 @@ nearly all of them this. So:
 * **The spellings asserted are the contract's and SKILL.md's.** `Coach`,
   `Runner`, `Judge`, `Skip code judge`, `Skip behaviour judge`, `read-only`,
   `dashboard.json` are written out here as literals on purpose, and the role
-  guidance is checked against the Models table parsed out of `SKILL.md` at
-  assert time rather than against a string in `models.py`.
+  guidance is checked against the Models table parsed out of
+  `references/harness.md` (where SKILL.md moved it) at assert time rather than against a string in `models.py`.
 * **The values come from the fixture's own `dashboard.json` at assert time.**
   `pinned_models()` parses the file; no model name or effort is hardcoded.
 * **The layout is measured off the screen.** `View` finds the pane, the column
@@ -282,22 +282,27 @@ def relay_with(tmp_path, dashboard, name="relay"):
     return directory
 
 
+#: Where the skill's Models table lives. It moved out of SKILL.md into the
+#: harness reference when the skill was ported to the Mission workload model.
+MODELS_TABLE = "references/harness.md"
+
+
 def skill_guidance():
-    """`{role: what it needs}` parsed out of SKILL.md's Models table.
+    """`{role: what it needs}` parsed out of the skill's Models table.
 
     ACC-MODEL-002 says the view's one-line reason must *match* that table, so
     the table is the expectation and this file reads it at assert time. A copy
     of the sentences here would agree with a view that had drifted from the
     document it is quoting.
     """
-    text = (REPO / "SKILL.md").read_text()
+    text = (REPO / MODELS_TABLE).read_text()
     found = {}
     for row in re.findall(r"^\|\s*(Coach|Runner|Judge)\s*\|(.+?)\|\s*$",
                           text, re.M):
         found[row[0]] = row[1].strip()
     assert set(found) == set(ROLES), (
-        "SKILL.md's Models table no longer names %r; it names %r"
-        % (list(ROLES), sorted(found)))
+        "%s's Models table no longer names %r; it names %r"
+        % (MODELS_TABLE, list(ROLES), sorted(found)))
     return found
 
 
@@ -450,10 +455,10 @@ def test_the_judge_line_says_it_must_be_a_different_provider(size):
             "%s's reason claims the judge's requirement" % role)
 
 
-def test_each_reason_matches_the_models_table_in_skill_md():
+def test_each_reason_matches_the_skills_models_table():
     """The document is the expectation, parsed here at assert time.
 
-    Each row of SKILL.md's Models table says what that role needs; the view's
+    Each row of the skill's Models table says what that role needs; the view's
     line has to be that sentence and not a different opinion about the role.
     """
     table = skill_guidance()
@@ -461,10 +466,11 @@ def test_each_reason_matches_the_models_table_in_skill_md():
     for role in ROLES:
         shared = significant(view.guidance(role)) & significant(table[role])
         assert len(shared) >= 3, view.message(
-            "%s's reason %r shares only %r with SKILL.md's %r"
-            % (role, view.guidance(role), sorted(shared), table[role]))
+            "%s's reason %r shares only %r with %s's %r"
+            % (role, view.guidance(role), sorted(shared), MODELS_TABLE,
+               table[role]))
     assert "provider" in significant(table["Judge"]), (
-        "SKILL.md's judge row no longer mentions the provider")
+        "%s's judge row no longer mentions the provider" % MODELS_TABLE)
 
 
 def test_the_reason_survives_a_narrow_terminal_as_a_marked_cut():
