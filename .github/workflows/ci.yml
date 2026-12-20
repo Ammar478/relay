@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      # Pinned: ruff widens its default rule set between releases, and ruff.toml
+      # chooses its rules on purpose. Bump this deliberately, not by accident.
+      - run: pip install "ruff==0.17.8"
+      - run: ruff check --output-format=github .
+
+  test:
+    name: pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Full history: tests/test_progress_log.py reads this repository's own
+      # commit subjects and needs more than the single commit a shallow clone has.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      # The code is standard library only; pytest-timeout turns a hung test into
+      # a named failure instead of a job that sits until timeout-minutes.
+      - run: pip install "pytest==9.1.1" "pytest-timeout==2.4.0"
+      - name: Run tests
+        env:
+          TERM: xterm-256color
+        run: python -m pytest tests -q --timeout=120 -p no:cacheprovider
