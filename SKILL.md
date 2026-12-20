@@ -72,7 +72,7 @@ These bind every relay for this user and override anything softer below.
    `change-value` on its staged diff and fixes or justifies every flag.
 5. **Jev first in review and judging.** Reviewers and judges run the same three
    sets on the diff first and read flagged files deepest.
-6. **Use Jev for speed.** Triage diffs, batons and failed CI jobs (`ci-triage`)
+6. **Use Jev for speed.** Triage diffs, handoffs and failed CI jobs (`ci-triage`)
    with Jev before spawning an agent; spawn agents only for what Jev flags or
    cannot decide.
 7. **Every guard runs in CI.** A test no CI job executes is not a guard; wire it
@@ -84,7 +84,7 @@ These bind every relay for this user and override anything softer below.
    `pre-push` hook (`core.hooksPath` set per worktree) that runs the repo's
    full gate — lint, format, type check, tests, plus the repo's own CI-mirrored
    checks — and writes a log to `evidence/prepush-gate-*`. The coach's own
-   commits go through it too. A runner's "gate passed" in a baton is a claim;
+   commits go through it too. A runner's "gate passed" in a handoff is a claim;
    the gate log is the evidence, and the coach reads it before any merge. A
    tool missing on the machine is a gate failure, never a skipped step.
 10. **A reviewer sees the change, not the relay.** Commit subjects and MR
