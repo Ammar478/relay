@@ -1,0 +1,15 @@
+{
+  "name": "relay",
+  "description": "Relay: supervised long-horizon builds for Claude Code.",
+  "owner": {
+    "name": "Ammar478",
+    "url": "https://github.com/Ammar478"
+  },
+  "plugins": [
+    {
+      "name": "relay",
+      "source": "./",
+      "description": "Run a long-horizon build as a supervised relay, with the /relay-control dashboard skill."
+    }
+  ]
+}

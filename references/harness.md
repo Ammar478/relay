@@ -63,7 +63,7 @@ table.
 
 | | Claude Code | Factory (droid) | Codex CLI | Cursor |
 |---|---|---|---|---|
-| Skill lives in | `~/.claude/skills/<n>/` | `~/.factory/skills/<n>/` or `.factory/skills/<n>/` | no skill loader; paste or reference the file | no skill loader; a rule file or a referenced path |
+| Skill lives in | plugin (`/plugin install`) or `~/.claude/skills/<n>/` | `~/.factory/skills/<n>/` or `.factory/skills/<n>/` | `~/.agents/skills/<n>/` or `.agents/skills/<n>/` | no skill loader; a rule file or a referenced path |
 | Fresh agent | Task / subagent | Task with `subagent_type` | fresh `codex exec` run | fresh chat or background agent |
 | Agent definitions | `.claude/agents/*.md` | `.factory/droids/*.md` | none | none |
 | Built-in agents | general-purpose | `worker`, `explorer` | none | none |

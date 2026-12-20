@@ -27,7 +27,8 @@ opened a window you did not open.
 **Step 1 — print the snapshot into the conversation.**
 
 ```bash
-RELAY_CONTROL="${RELAY_CONTROL:-$(ls ~/.factory/skills/relay/relay-control \
+RELAY_CONTROL="${RELAY_CONTROL:-$(ls "${CLAUDE_SKILL_DIR}/../../relay-control" \
+  ~/.factory/skills/relay/relay-control \
   ~/.claude/skills/relay/relay-control 2>/dev/null | head -1)}"
 "$RELAY_CONTROL" --snapshot
 ```
@@ -42,7 +43,8 @@ one, name it — the relay directory itself or the project above it:
 **Step 2 — open the live dashboard in its own window.**
 
 ```bash
-RELAY_CONTROL="${RELAY_CONTROL:-$(ls ~/.factory/skills/relay/relay-control \
+RELAY_CONTROL="${RELAY_CONTROL:-$(ls "${CLAUDE_SKILL_DIR}/../../relay-control" \
+  ~/.factory/skills/relay/relay-control \
   ~/.claude/skills/relay/relay-control 2>/dev/null | head -1)}"
 osascript -e "tell application \"Terminal\" to do script \"cd '$PWD' && '$RELAY_CONTROL'\"" \
   -e 'tell application "Terminal" to activate'
@@ -76,10 +78,23 @@ relay the user means rather than guessing.
 
 ## Installing this skill
 
-How this nested skill is discovered differs by harness, and at least one of them
-has changed, so check rather than assume: Claude Code used not to search a skill
-directory recursively, while Factory does. Run `/skills` (or the harness's own
-manager) with the relay installed and see whether `relay-control` is listed.
+**Claude Code plugin (recommended).** Installing Relay as a plugin installs this
+skill with it, as `/relay:relay-control`, and nothing else is needed:
+
+```
+/plugin install relay --marketplace Ammar478/relay
+```
+
+The first `ls` candidate above, `${CLAUDE_SKILL_DIR}/../../relay-control`, is
+the entrypoint two levels up from this skill, which is where it sits in a plugin
+install and in any clone.
+
+**A plain clone.** How this nested skill is discovered differs by harness, and
+at least one of them has changed, so check rather than assume. Claude Code now
+loads a clone in `~/.claude/skills/relay` as a plugin, because the repository
+carries `.claude-plugin/plugin.json`, and so finds this skill. Factory searches a
+skill directory recursively. Run `/skills` (or the harness's own manager) with
+the relay installed and see whether `relay-control` is listed.
 
 If it is not, link it to the top level once:
 
