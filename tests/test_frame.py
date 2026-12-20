@@ -3063,7 +3063,11 @@ def test_a_program_that_bracketed_everything_proves_the_screen_it_left(
     """
     with session(brackets, "disciplined", "0.3", rows=10, cols=60) as term:
         term.wait_for("READY")
-        frame = term.send("x", expect="READY")
+        # `quiet=2.0`: the exit has to be seen before the quiet window closes,
+        # and an interpreter tearing down on a busy CI runner took longer than
+        # the 0.2 s default. A wider window changes nothing about what ends
+        # the wait here - only the exit can be "exited".
+        frame = term.send("x", expect="READY", quiet=2.0)
         assert frame.paint_end == PAINT_EXITED, (
             "a program that bracketed every byte it painted and then exited "
             "was not believed"
