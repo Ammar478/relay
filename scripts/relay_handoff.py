@@ -23,7 +23,7 @@ as success at the gate.
 Exit status: 0 when there is nothing to act on; 1 when `validate` found
 violations, `new` refused to overwrite, or a read found disposal items or
 blocking issues to act on; 2 when the relay dir or the handoff file is absent
-or unreadable (a FIFO, a directory, or a file past the 2 MiB ceiling).
+or unreadable (a FIFO, a directory, or a file past relay_model's size ceiling).
 """
 
 from __future__ import annotations
@@ -32,9 +32,10 @@ import argparse
 import json
 import os
 import re
-import stat
 import sys
 from pathlib import Path
+
+import relay_model
 
 __all__ = ["validate", "items", "summary", "scaffold", "main"]
 
@@ -67,30 +68,6 @@ REQUIRED_KEYS = (
 #: and "none" with their dots but misses "n/a.", which this handoff corrects.
 _NOTHING = {"nothing", "none", "n/a"}
 
-# The most a handoff may weigh before the reader refuses it. Mirrors
-# `relay_model.MAX_RELAY_FILE_BYTES` in spirit but at 2 MiB: a handoff is one
-# leg's record, not a relay's, and a coach who pastes a build log into it must
-# be refused rather than read.
-MAX_HANDOFF_BYTES = 2 * 1024 * 1024
-
-# O_NONBLOCK is the whole guard against a pipe: with it the open returns at
-# once whether or not a writer exists, and `fstat` on the descriptor -- not on
-# the path, which a rename could change underneath the check -- says what was
-# really opened. Mirrors `relay_model._read_relay_file`; not imported from it
-# because another agent is editing that module right now.
-_OPEN_FLAGS = (os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
-               | getattr(os, "O_NOCTTY", 0))
-_READ_CHUNK = 1 << 16
-
-_SHAPES = (
-    (stat.S_ISDIR, "a directory"),
-    (stat.S_ISFIFO, "a FIFO"),
-    (stat.S_ISSOCK, "a socket"),
-    (stat.S_ISCHR, "a character device"),
-    (stat.S_ISBLK, "a block device"),
-    (stat.S_ISLNK, "a symbolic link"),
-    (stat.S_ISREG, "a regular file"),
-)
 
 
 # --------------------------------------------------------------------------
@@ -110,12 +87,6 @@ def _describe(value):
         return f"bool {value}"
     return type(value).__name__
 
-
-def _shape(mode):
-    for is_kind, name in _SHAPES:
-        if is_kind(mode):
-            return name
-    return "of a kind this reader cannot read"
 
 
 def _nonempty(value):
@@ -586,54 +557,18 @@ def scaffold(leg, stage) -> dict:
 # the guarded reader
 # --------------------------------------------------------------------------
 
-def _read_handoff_file(path):
-    """``(raw, why)`` for a handoff file, without ever blocking.
-
-    Mirrors ``relay_model._read_relay_file``: confirms a regular file via
-    ``fstat`` on the descriptor before reading, refuses anything over
-    ``MAX_HANDOFF_BYTES``, and never opens a FIFO, socket, directory or
-    unreadable path. Returns ``(bytes, None)`` on success, ``(None, None)``
-    when nothing is at the path, ``(None, why)`` when something is there that
-    a handoff may not be.
-    """
-    try:
-        fd = os.open(path, _OPEN_FLAGS)
-    except FileNotFoundError:
-        return None, None
-    except OSError as exc:
-        return None, f"it could not be read ({(exc.strerror or type(exc).__name__).lower()})"
-    except (TypeError, ValueError):
-        return None, "it is not a usable path"
-    try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            return None, f"it is {_shape(st.st_mode)}, not a regular file"
-        if st.st_size > MAX_HANDOFF_BYTES:
-            return None, (f"it is over {st.st_size} bytes, past the "
-                          f"{MAX_HANDOFF_BYTES}-byte limit")
-        chunks, total = [], 0
-        while True:
-            try:
-                chunk = os.read(fd, _READ_CHUNK)
-            except OSError as exc:
-                return None, f"it could not be read ({(exc.strerror or type(exc).__name__).lower()})"
-            if not chunk:
-                return b"".join(chunks), None
-            chunks.append(chunk)
-            total += len(chunk)
-            if total > MAX_HANDOFF_BYTES:
-                return None, (f"it grew past the {MAX_HANDOFF_BYTES}-byte "
-                             "limit while being read")
-    finally:
-        os.close(fd)
-
-
 def _load_handoff(path):
     """``(data, status, why)`` where status is ok | absent | unreadable |
     unparseable. A regular file that is not valid JSON is unparseable, not
     absent -- the file is there, it is just not a handoff.
+
+    The bytes come through ``relay_model``, the only reader of relay files
+    (ACC-DATA-001): it never blocks on a FIFO, never opens a directory, and
+    refuses a file past ``relay_model.MAX_RELAY_FILE_BYTES`` - the same bound
+    the gate reads this handoff under, so a handoff this command accepts is one
+    the gate can read.
     """
-    raw, why = _read_handoff_file(path)
+    raw, why = relay_model.relay_file_bytes(path)
     if raw is None:
         if why is None:
             return None, "absent", None

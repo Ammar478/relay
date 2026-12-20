@@ -17,12 +17,17 @@ def fixtures(candidate):
     sys.path.insert(0, str(candidate / "scripts"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    # The templates directory is shaped like a relay, so it is read the way a
+    # relay is: through relay_model, the only reader of relay files.
+    import relay_model
+    template = relay_model.scope_inputs(candidate / "templates")
+    if template is None:
+        raise SystemExit(f"{candidate / 'templates'} has no requirements template")
     for name, risk, two_stages in [
         ("simple-edit", None, False), ("existing-feature", None, True),
         ("external-integration", "externalContract", False), ("permissions", "authorization", True),
     ]:
-        scope = json.loads((candidate / "templates/requirements.json").read_text())
-        plan = json.loads((candidate / "templates/legs.json").read_text())
+        scope, plan = copy.deepcopy(template[0]), copy.deepcopy(template[1])
         cid = scope["requirements"][0]["acceptanceIds"][0]
         scope["sourceRequest"] = f"Synthetic scheduler fixture: {name}; no application is built."
         if name == "existing-feature":

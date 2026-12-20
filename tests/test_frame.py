@@ -2530,6 +2530,21 @@ def test_run_frames_takes_the_text_a_step_should_reach(slow):
     assert frames[1].line_with("AFTER-KEY") == "AFTER-KEY 'x'"
 
 
+#: Two tests below need the program's output to reach the master side BEFORE
+#: the program reads its keys, and take `TIOCOUTQ == 0` on the program's side
+#: as that fact. It is one on macOS. On Linux a pty hands bytes to the other
+#: side from a kernel work item, so `TIOCOUTQ` reads 0 while the output is
+#: still in flight, the program reads the key, and the harness sees the old
+#: paint arrive after the keys left the queue. No signal on Linux closes that
+#: gap - the bytes are nowhere either side can ask about - so the order these
+#: tests assert cannot be made a fact there, only a race.
+PTY_ORDER_IS_A_FACT = pytest.mark.skipif(
+    sys.platform.startswith("linux"),
+    reason="needs output to reach the master before the program's next read; "
+           "Linux ptys transfer asynchronously, so the order is a race there")
+
+
+@PTY_ORDER_IS_A_FACT
 def test_a_write_that_precedes_the_read_is_not_taken_for_the_answer(noisy):
     """Delivery is not the answer: what a program writes *before* it reads the
     keys cannot be its response to them.
@@ -2722,6 +2737,7 @@ def test_a_bracket_closed_before_the_key_was_read_does_not_end_the_wait(noisy):
 # --------------------------------------------------------------------------
 
 
+@PTY_ORDER_IS_A_FACT
 def test_a_close_that_does_not_cover_what_was_painted_is_not_the_end_of_it(
         brackets):
     """A bracket vouches for the bracket. The screen is a wider claim.
@@ -3047,7 +3063,11 @@ def test_a_program_that_bracketed_everything_proves_the_screen_it_left(
     """
     with session(brackets, "disciplined", "0.3", rows=10, cols=60) as term:
         term.wait_for("READY")
-        frame = term.send("x", expect="READY")
+        # `quiet=2.0`: the exit has to be seen before the quiet window closes,
+        # and an interpreter tearing down on a busy CI runner took longer than
+        # the 0.2 s default. A wider window changes nothing about what ends
+        # the wait here - only the exit can be "exited".
+        frame = term.send("x", expect="READY", quiet=2.0)
         assert frame.paint_end == PAINT_EXITED, (
             "a program that bracketed every byte it painted and then exited "
             "was not believed"
@@ -3205,8 +3225,14 @@ def test_expect_refuses_a_screen_the_program_had_not_stopped_writing(noisy):
     over part of a repaint. Returning it as the finished screen was the same
     false pass by another route.
     """
-    with session(noisy, "chatty", "0.05", rows=10, cols=60,
-                 redraw=0.6) as term:
+    # The tick and the windows are spaced apart so that load cannot move the
+    # outcome. A 50 ms tick sat on the needle poll's own 50 ms idle gap, so the
+    # poll either returned between ticks or read on until the program exited;
+    # and against the 0.2 s default quiet window, one tick late on a loaded
+    # machine read as the program going quiet. 100 ms ticks clear the poll's
+    # gap, and a 0.5 s quiet window is five ticks of margin.
+    with session(noisy, "chatty", "0.1", rows=10, cols=60,
+                 paint=0.5, redraw=1.5) as term:
         term.wait_for("READY")
         with pytest.raises(AssertionError) as excinfo:
             term.send("x", expect="PANE header")

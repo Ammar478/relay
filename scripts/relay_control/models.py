@@ -76,10 +76,10 @@ BINDINGS = (
 
 #: The three roles ACC-MODEL-001 names, in its order: the key `dashboard.json`
 #: writes them under, the label, and the one-line reason ACC-MODEL-002 asks for.
-#: The reasons are SKILL.md's Models table, one line each — a *line*, because a
-#: reason folded across two rows is not one a reader takes in at a glance, and
-#: because the judge's clause is the whole of ACC-MODEL-002's evidence and has
-#: to survive at 80 columns intact.
+#: The reasons are the skill's Models table (in references/harness.md), one
+#: line each — a *line*, because a reason folded across two rows is not one a
+#: reader takes in at a glance, and because the judge's clause is the whole of
+#: ACC-MODEL-002's evidence and has to survive at 80 columns intact.
 ROLES = (
     ("coach", "Coach",
      "Slow, careful reasoning: strategy, constraints, long-horizon decomposition."),
