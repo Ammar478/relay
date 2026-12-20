@@ -8,10 +8,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-import relay_log
-import relay_services
-import relay_decide
-from test_relay_execution import staged, model_of
+import relay_log  # noqa: E402
+import relay_services  # noqa: E402
+import relay_decide  # noqa: E402
+from test_relay_execution import staged, model_of  # noqa: E402
 
 
 @pytest.mark.parametrize('value', ['42854e2', '1234567', 'true', 'null'])
